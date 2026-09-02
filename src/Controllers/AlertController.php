@@ -6,7 +6,7 @@ class AlertController {
 
     public function __construct(PDO $pdo) {
         $this->pdo = $pdo;
-        // 1. Define que todas as respostas deste Controller serão em formato JSON
+        // Define que todas as respostas deste Controller serão em formato JSON
         header('Content-Type: application/json; charset=utf-8');
     }
 
@@ -22,7 +22,6 @@ class AlertController {
                 'dados' => $alertas
             ]);
         } catch (\PDOException $e) {
-            // Registra o erro detalhado no log do servidor de forma segura
             error_log('Erro ao listar alertas: ' . $e->getMessage());
 
             http_response_code(500);
@@ -41,7 +40,7 @@ class AlertController {
 
         $rawCodigo = $body['codigo_ativo'] ?? $body['ticker'] ?? '';
         $rawPreco  = $body['preco_alvo']   ?? $body['preco']  ?? null;
-        $rawTipo   = $body['tipo']         ?? 'COMPRA';
+        $rawTipo   = $body['tipo']         ?? $body['tipo_alerta'] ?? 'COMPRA';
 
         // Validação: verifica se a string está vazia e se o preço é um número válido
         if (trim($rawCodigo) === '' || $rawPreco === null || !is_numeric($rawPreco) || (float)$rawPreco <= 0) {
@@ -61,7 +60,8 @@ class AlertController {
             $tipoAlerta = 'COMPRA';
         }
 
-        $sql = "INSERT INTO alertas (codigo_ativo, preco_alvo, tipo, status) 
+        // Alterado "tipo" para "tipo_alerta" para corresponder com a coluna do BD
+        $sql = "INSERT INTO alertas (codigo_ativo, preco_alvo, tipo_alerta, status) 
                 VALUES (:codigo_ativo, :preco_alvo, :tipo_alerta, 'PENDENTE')";
 
         try {
@@ -84,11 +84,13 @@ class AlertController {
             http_response_code(500);
             echo json_encode([
                 'sucesso' => false,
-                'mensagem' => 'Erro interno ao salvar o alerta.'
+                'mensagem' => 'Erro interno ao salvar o alerta.',
+                'detalhe_erro' => $e->getMessage()
             ]);
         }
     }
 
+    // ❌ Método para deletar um alerta
     public function deletar(int $id): void {
         if ($id <= 0) {
             http_response_code(400);
@@ -103,7 +105,6 @@ class AlertController {
             $stmt = $this->pdo->prepare("DELETE FROM alertas WHERE id = :id");
             $stmt->execute([':id' => $id]);
 
-            // 2. Verifica se de fato alguma linha foi deletada no banco
             if ($stmt->rowCount() > 0) {
                 http_response_code(200);
                 echo json_encode([
